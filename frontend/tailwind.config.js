@@ -4,9 +4,15 @@ export default {
     './index.html',
     './src/**/*.{js,ts,jsx,tsx}',
   ],
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {
+        primary: "#137fec",
+        "background-light": "#ffffff",
+        "background-dark": "#101922",
+        "surface-light": "#ffffff",
+        "surface-dark": "#1b252f",
         apple: {
           blue: '#007AFF',
           'blue-light': '#5AC8FA',
@@ -20,7 +26,8 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Display', 'Segoe UI', 'Roboto', 'sans-serif'],
+        display: ["Lexend", "sans-serif"],
+        sans: ['Noto Sans', '-apple-system', 'BlinkMacSystemFont', 'SF Pro Display', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
       boxShadow: {
         'apple': '0 4px 24px rgba(0, 0, 0, 0.08)',

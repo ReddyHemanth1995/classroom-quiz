@@ -1,305 +1,180 @@
 ﻿import React, { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Wand2, Loader2, BookOpen, BarChart3, Clock, Hash } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { useToast } from '../components/Toast'
+import DashboardSidebar from '../components/DashboardSidebar'
 
 export default function CreateSession() {
-  const [searchParams] = useSearchParams()
-  const existingQuizId = searchParams.get('quizId')
-  
-  const [form, setForm] = useState({
-    title: '',
-    topic: '',
-    subject: 'General',
-    difficulty: 'medium',
-    numQuestions: 10,
-    timeLimit: 15
-  })
-  const [generatedQuiz, setGeneratedQuiz] = useState(null)
+  const [topic, setTopic] = useState('')
+  const [difficulty, setDifficulty] = useState('Medium')
+  const [timePerQuestion, setTimePerQuestion] = useState(45)
   const [loading, setLoading] = useState(false)
-  const [sessionLoading, setSessionLoading] = useState(false)
-  
   const navigate = useNavigate()
+  const { showToast } = useToast()
 
-  const subjects = ['General', 'Mathematics', 'Science', 'History', 'Computer Science', 'Language']
-  const difficulties = [
-    { value: 'easy', label: 'Easy' },
-    { value: 'medium', label: 'Medium' },
-    { value: 'hard', label: 'Hard' }
-  ]
+  const handleCreate = async () => {
+    if (!topic.trim()) {
+      showToast('Please enter a topic', 'error')
+      return
+    }
 
-  const handleGenerate = async (e) => {
-    e.preventDefault()
     setLoading(true)
-
     try {
-      const res = await fetch('/api/quizzes/generate', {
+      // Create quiz
+      const res = await fetch('/api/details_quiz_gen', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('token')}`
         },
-        body: new URLSearchParams({
-          title: form.title,
-          topic: form.topic,
-          subject: form.subject,
-          difficulty: form.difficulty,
-          num_questions: form.numQuestions,
-          time_limit_minutes: form.timeLimit
+        body: JSON.stringify({
+          topic,
+          difficulty,
+          question_count: 10 // Hardcoded for now as per design
         })
       })
 
-      if (!res.ok) throw new Error('Generation failed')
-      const data = await res.json()
-      setGeneratedQuiz(data)
+      if (!res.ok) {
+        const err = await res.json()
+        throw new Error(err.detail || 'Failed to generate quiz')
+      }
+
+      const data = await res.json() // { quiz_id: ... }
+      showToast('Quiz generated successfully!', 'success')
+      navigate(`/lobby/${data.quiz_id}`) // Redirect to lobby (which we will build next)
+
     } catch (err) {
-      alert('Failed to generate quiz: ' + err.message)
+      console.error(err)
+      showToast(err.message, 'error')
     } finally {
       setLoading(false)
     }
   }
 
-  const handleRegenerateQuestion = async (questionId) => {
-    try {
-      const res = await fetch(`/api/quizzes/${generatedQuiz.quiz_id}/regenerate-question`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: new URLSearchParams({ question_id: questionId })
-      })
-      
-      if (!res.ok) throw new Error('Regeneration failed')
-      const newQuestion = await res.json()
-      
-      // Replace question in list
-      setGeneratedQuiz(prev => ({
-        ...prev,
-        questions: prev.questions.map(q => q.id === questionId ? newQuestion : q)
-      }))
-    } catch (err) {
-      alert('Failed to regenerate: ' + err.message)
-    }
-  }
+  return (
+    <div className="flex h-screen overflow-hidden bg-background-light dark:bg-background-dark font-display text-[#111418] dark:text-white transition-colors duration-200">
+      <DashboardSidebar />
 
-  const handleLaunchSession = async () => {
-    setSessionLoading(true)
-    try {
-      const res = await fetch('/api/sessions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: new URLSearchParams({
-          quiz_id: generatedQuiz.quiz_id,
-          time_limit_minutes: form.timeLimit
-        })
-      })
+      <main className="flex-1 flex flex-col h-full overflow-y-auto relative z-10">
+        <div className="flex-1 flex items-center justify-center p-6 bg-gradient-to-br from-[#f6f7f8] to-[#e8ebed] dark:from-[#101922] dark:to-[#0a1016]">
+          <div className="w-full max-w-[640px] bg-white dark:bg-[#1e293b] rounded-[32px] shadow-2xl overflow-hidden border border-white/50 dark:border-gray-700 flex flex-col animate-in fade-in zoom-in duration-300">
 
-      if (!res.ok) throw new Error('Failed to create session')
-      const session = await res.json()
-      
-      navigate(`/lobby/${session.session_id}`, { state: { session, quiz: generatedQuiz } })
-    } catch (err) {
-      alert('Failed to launch: ' + err.message)
-    } finally {
-      setSessionLoading(false)
-    }
-  }
-
-  if (generatedQuiz) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="title-large">Review AI Quiz</h1>
-            <p className="text-body mt-1">{generatedQuiz.questions.length} questions generated</p>
-          </div>
-          <div className="flex gap-3">
-            <button
-              onClick={() => setGeneratedQuiz(null)}
-              className="btn-secondary"
-            >
-              Regenerate All
-            </button>
-            <button
-              onClick={handleLaunchSession}
-              disabled={sessionLoading}
-              className="btn-primary flex items-center gap-2"
-            >
-              {sessionLoading ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <>
-                  <Wand2 className="w-5 h-5" />
-                  Launch Session
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          {generatedQuiz.questions.map((q, idx) => (
-            <div key={q.id} className="card">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1">
-                  <span className="text-xs font-medium text-apple-blue mb-2 block">
-                    Question {idx + 1}
-                  </span>
-                  <h3 className="font-medium text-lg mb-4">{q.text}</h3>
-                  <div className="grid grid-cols-2 gap-3">
-                    {q.options.map((opt, optIdx) => (
-                      <div
-                        key={optIdx}
-                        className={`p-3 rounded-lg border ${
-                          optIdx === q.correct_index
-                            ? 'border-apple-green bg-apple-green/5 text-apple-green'
-                            : 'border-apple-gray-5 bg-white'
-                        }`}
-                      >
-                        <span className="font-medium mr-2">{String.fromCharCode(65 + optIdx)}.</span>
-                        {opt}
-                      </div>
-                    ))}
-                  </div>
+            {/* Header */}
+            <div className="h-36 bg-gradient-to-r from-blue-600 to-indigo-600 relative flex items-center justify-center overflow-hidden">
+              <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'url("https://www.transparenttextures.com/patterns/cubes.png")' }}></div>
+              <div className="absolute -bottom-10 -right-10 w-40 h-40 bg-white/10 rounded-full blur-3xl"></div>
+              <div className="absolute -top-10 -left-10 w-40 h-40 bg-white/10 rounded-full blur-3xl"></div>
+              <button onClick={() => navigate('/dashboard')} className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors z-20 group" title="Exit">
+                <span className="material-symbols-outlined text-2xl">close</span>
+              </button>
+              <div className="flex flex-col items-center gap-3 relative z-10 mt-2">
+                <div className="p-3 bg-white/20 backdrop-blur-md rounded-2xl shadow-inner border border-white/30">
+                  <span className="material-symbols-outlined text-white text-4xl">auto_awesome</span>
                 </div>
-                <button
-                  onClick={() => handleRegenerateQuestion(q.id)}
-                  className="p-2 text-apple-gray hover:text-apple-blue hover:bg-apple-blue/10 rounded-lg transition-colors"
-                  title="Regenerate this question"
-                >
-                  <Wand2 className="w-5 h-5" />
-                </button>
+                <h2 className="text-white text-2xl font-bold tracking-tight">Create AI Quiz</h2>
               </div>
             </div>
-          ))}
-        </div>
-      </div>
-    )
-  }
 
-  return (
-    <div className="max-w-2xl mx-auto">
-      <div className="text-center mb-8">
-        <h1 className="title-large">Create AI Quiz</h1>
-        <p className="text-body mt-2">Enter a topic and let AI generate questions</p>
-      </div>
+            {/* Form */}
+            <div className="p-8 md:p-10 flex flex-col gap-8">
 
-      <form onSubmit={handleGenerate} className="card space-y-6">
-        <div>
-          <label className="block text-sm font-medium text-apple-black mb-2">
-            Quiz Title
-          </label>
-          <input
-            type="text"
-            placeholder="e.g., Machine Learning Basics"
-            value={form.title}
-            onChange={(e) => setForm({...form, title: e.target.value})}
-            className="input-field"
-            required
-          />
-        </div>
+              {/* Topic Input */}
+              <div className="flex flex-col gap-2">
+                <label className="text-sm font-bold text-[#111418] dark:text-gray-200 ml-1">Topic</label>
+                <div className="relative group">
+                  <input
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
+                    className="w-full h-14 pl-12 pr-4 bg-gray-50 dark:bg-gray-800/50 border border-gray-300 dark:border-gray-600 rounded-xl text-base text-[#111418] dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-primary focus:border-primary transition-all shadow-sm outline-none"
+                    placeholder="e.g. Photosynthesis, Ancient Rome, Calculus"
+                    type="text"
+                  />
+                  <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary transition-colors">search</span>
+                </div>
+                <p className="text-xs text-gray-500 dark:text-gray-400 ml-1">The AI will generate questions based on this topic.</p>
+              </div>
 
-        <div>
-          <label className="block text-sm font-medium text-apple-black mb-2">
-            Topic
-          </label>
-          <input
-            type="text"
-            placeholder="e.g., supervised vs unsupervised learning"
-            value={form.topic}
-            onChange={(e) => setForm({...form, topic: e.target.value})}
-            className="input-field"
-            required
-          />
-          <p className="text-xs text-apple-gray mt-1">Be specific for better results</p>
-        </div>
+              {/* Difficulty Selection */}
+              <div className="flex flex-col gap-2">
+                <label className="text-sm font-bold text-[#111418] dark:text-gray-200 ml-1">Difficulty Level</label>
+                <div className="bg-gray-100 dark:bg-gray-800 p-1.5 rounded-xl flex gap-1 border border-gray-200 dark:border-gray-700">
+                  {['Easy', 'Medium', 'Hard'].map((level) => (
+                    <button
+                      key={level}
+                      onClick={() => setDifficulty(level)}
+                      className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${difficulty === level
+                          ? 'text-primary bg-white dark:bg-gray-700 shadow-sm shadow-gray-200 dark:shadow-none ring-1 ring-black/5 dark:ring-white/5 font-bold flex items-center justify-center gap-2'
+                          : 'text-gray-600 dark:text-gray-400 hover:bg-white/50 dark:hover:bg-gray-700'
+                        }`}
+                    >
+                      {difficulty === level && <span className="material-symbols-outlined text-lg">check</span>}
+                      {level}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-apple-black mb-2">
-              <BookOpen className="w-4 h-4 inline mr-1" />
-              Subject
-            </label>
-            <select
-              value={form.subject}
-              onChange={(e) => setForm({...form, subject: e.target.value})}
-              className="input-field"
-            >
-              {subjects.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
+              {/* Time Slider */}
+              <div className="flex flex-col gap-4">
+                <div className="flex justify-between items-end">
+                  <label className="text-sm font-bold text-[#111418] dark:text-gray-200 ml-1">Time per Question</label>
+                  <span className="text-primary font-bold bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/30 px-3 py-1 rounded-lg text-sm tabular-nums">{timePerQuestion}s</span>
+                </div>
+                <div className="relative py-2">
+                  <div className="absolute top-1/2 left-0 w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full -translate-y-1/2"></div>
+                  <div
+                    className="absolute top-1/2 left-0 h-1.5 bg-primary rounded-full -translate-y-1/2 z-0"
+                    style={{ width: `${((timePerQuestion - 15) / (120 - 15)) * 100}%` }}
+                  ></div>
+                  <input
+                    className="relative w-full z-10 h-1.5 opacity-0 cursor-pointer"
+                    max="120" min="15" step="5" type="range"
+                    value={timePerQuestion}
+                    onChange={(e) => setTimePerQuestion(Number(e.target.value))}
+                  />
+                  <div
+                    className="absolute top-1/2 w-6 h-6 bg-white border-4 border-primary rounded-full shadow-md -translate-y-1/2 -translate-x-1/2 z-20 pointer-events-none transition-all"
+                    style={{ left: `${((timePerQuestion - 15) / (120 - 15)) * 100}%` }}
+                  ></div>
+                </div>
+                <div className="flex justify-between text-xs font-medium text-gray-400 px-1">
+                  <span>15s</span>
+                  <span>2 min</span>
+                </div>
+              </div>
 
-          <div>
-            <label className="block text-sm font-medium text-apple-black mb-2">
-              <BarChart3 className="w-4 h-4 inline mr-1" />
-              Difficulty
-            </label>
-            <select
-              value={form.difficulty}
-              onChange={(e) => setForm({...form, difficulty: e.target.value})}
-              className="input-field"
-            >
-              {difficulties.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
-            </select>
-          </div>
-        </div>
+              {/* Submit Button */}
+              <button
+                onClick={handleCreate}
+                disabled={loading}
+                className="group relative w-full h-14 mt-4 bg-primary hover:bg-blue-600 active:bg-blue-700 text-white rounded-xl shadow-lg hover:shadow-primary/30 transition-all duration-200 flex items-center justify-center gap-2 overflow-hidden disabled:opacity-70 disabled:cursor-not-allowed"
+              >
+                {!loading && <div className="absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/20 to-transparent z-10"></div>}
+                {loading ? (
+                  <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                ) : (
+                  <>
+                    <span className="material-symbols-outlined text-2xl group-hover:rotate-12 transition-transform">auto_awesome</span>
+                    <span className="text-lg font-bold tracking-wide">Generate Quiz</span>
+                  </>
+                )}
+              </button>
+            </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-apple-black mb-2">
-              <Hash className="w-4 h-4 inline mr-1" />
-              Questions: {form.numQuestions}
-            </label>
-            <input
-              type="range"
-              min="5"
-              max="30"
-              value={form.numQuestions}
-              onChange={(e) => setForm({...form, numQuestions: parseInt(e.target.value)})}
-              className="w-full accent-apple-blue"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-apple-black mb-2">
-              <Clock className="w-4 h-4 inline mr-1" />
-              Time: {form.timeLimit} min
-            </label>
-            <input
-              type="range"
-              min="5"
-              max="60"
-              step="5"
-              value={form.timeLimit}
-              onChange={(e) => setForm({...form, timeLimit: parseInt(e.target.value)})}
-              className="w-full accent-apple-blue"
-            />
+            {/* Footer */}
+            <div className="bg-gray-50 dark:bg-gray-800/50 px-8 py-4 border-t border-gray-100 dark:border-gray-700 flex items-center justify-center gap-2">
+              <span className="material-symbols-outlined text-gray-400 text-sm">info</span>
+              <p className="text-xs text-gray-500 dark:text-gray-400">Generates 10-15 multiple choice questions automatically.</p>
+            </div>
           </div>
         </div>
+      </main>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="btn-primary w-full flex items-center justify-center gap-2"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-5 h-5 animate-spin" />
-              Generating...
-            </>
-          ) : (
-            <>
-              <Wand2 className="w-5 h-5" />
-              Generate Quiz
-            </>
-          )}
-        </button>
-      </form>
+      <style jsx>{`
+        @keyframes shimmer {
+          100% { transform: translateX(100%); }
+        }
+      `}</style>
     </div>
   )
 }
-
-

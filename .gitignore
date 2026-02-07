@@ -15,6 +15,13 @@ env/
 *.db
 .pytest_cache/
 
+
 # IDEs
 .vscode/
 .idea/
+
+# Temporary Files
+stitch_student_dashboard_overview.zip
+temp_design_extract/
+temp_zip_extract/
+backend/ai_debug_log.txt

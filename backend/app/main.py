@@ -7,7 +7,9 @@ from datetime import datetime
 from typing import List, Optional
 
 import qrcode
-from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
+from dotenv import load_dotenv
+load_dotenv()
+from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, status, Form
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -20,7 +22,7 @@ from app.auth import (
     get_current_user, require_instructor, require_student,
     ACCESS_TOKEN_EXPIRE_MINUTES, SECRET_KEY, ALGORITHM
 )
-from app.ai_service import generate_mcq_questions
+from app.ai_service import generate_mcq_questions, generate_fun_fact
 from app.websocket_manager import manager
 
 from jose import jwt, JWTError
@@ -57,7 +59,7 @@ def generate_join_token():
 # ==================== AUTH ROUTES ====================
 
 @app.post("/api/auth/register")
-async def register(email: str, password: str, role: str, db: AsyncSession = Depends(get_db)):
+async def register(email: str = Form(...), password: str = Form(...), role: str = Form(...), db: AsyncSession = Depends(get_db)):
     if role not in [UserRole.INSTRUCTOR.value, UserRole.STUDENT.value, UserRole.INSTRUCTOR, UserRole.STUDENT]:
         raise HTTPException(status_code=400, detail="Invalid role")
 
@@ -78,7 +80,7 @@ async def register(email: str, password: str, role: str, db: AsyncSession = Depe
 
 
 @app.post("/api/auth/login")
-async def login(email: str, password: str, db: AsyncSession = Depends(get_db)):
+async def login(email: str = Form(...), password: str = Form(...), db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
 
@@ -103,16 +105,23 @@ async def get_me(current_user: dict = Depends(get_current_user)):
     return current_user
 
 
+@app.get("/api/fun-fact")
+async def get_fun_fact(topic: str = "science", db: AsyncSession = Depends(get_db)):
+    # Optional: Could require authentication here if desired, but user didn't specify strict auth for facts
+    fact = await generate_fun_fact(topic)
+    return fact
+
+
 # ==================== QUIZ ROUTES (Instructor) ====================
 
 @app.post("/api/quizzes/generate")
 async def generate_quiz(
-    title: str,
-    topic: str,
-    subject: str = "General",
-    difficulty: str = "medium",
-    num_questions: int = 10,
-    time_limit_minutes: int = 15,
+    title: str = Form(...),
+    topic: str = Form(...),
+    subject: str = Form("General"),
+    difficulty: str = Form("medium"),
+    num_questions: int = Form(10),
+    time_limit_minutes: int = Form(15),
     current_user: dict = Depends(require_instructor),
     db: AsyncSession = Depends(get_db)
 ):
@@ -160,7 +169,8 @@ async def generate_quiz(
 @app.post("/api/quizzes/{quiz_id}/regenerate-question")
 async def regenerate_question(
     quiz_id: str,
-    question_id: str,
+
+    question_id: str = Form(...),
     current_user: dict = Depends(require_instructor),
     db: AsyncSession = Depends(get_db)
 ):
@@ -344,8 +354,8 @@ async def get_attempt_results(
 
 @app.post("/api/sessions")
 async def create_session(
-    quiz_id: str,
-    time_limit_minutes: Optional[int] = None,
+    quiz_id: str = Form(...),
+    time_limit_minutes: Optional[int] = Form(None),
     current_user: dict = Depends(require_instructor),
     db: AsyncSession = Depends(get_db)
 ):

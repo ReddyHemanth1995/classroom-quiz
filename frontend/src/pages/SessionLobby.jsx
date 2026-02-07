@@ -1,38 +1,26 @@
 ﻿import React, { useEffect, useState, useRef } from 'react'
 import { useParams, useLocation, useNavigate } from 'react-router-dom'
-import { Users, Play, Square, Copy, Check, Maximize2, Minimize2 } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import DashboardSidebar from '../components/DashboardSidebar'
 
 export default function SessionLobby() {
   const { sessionId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
-  const ws = useRef(null)
-  
   const [session, setSession] = useState(location.state?.session || null)
   const [quiz, setQuiz] = useState(location.state?.quiz || null)
   const [participantCount, setParticipantCount] = useState(0)
   const [wsState, setWsState] = useState('connecting')
-  const [copied, setCopied] = useState(false)
-  const [isFullscreen, setIsFullscreen] = useState(false)
   const [starting, setStarting] = useState(false)
+  const ws = useRef(null)
 
   useEffect(() => {
     if (!session) {
-      // Fetch session if navigated directly
       fetchSession()
     }
-    
     connectWebSocket()
-    
-    // Keyboard shortcuts
-    const handleKeyPress = (e) => {
-      if (e.key === 's' || e.key === 'S') handleStart()
-      if (e.key === 'e' || e.key === 'E') handleEnd()
-    }
-    window.addEventListener('keydown', handleKeyPress)
-    
+
     return () => {
-      window.removeEventListener('keydown', handleKeyPress)
       if (ws.current) ws.current.close()
     }
   }, [sessionId])
@@ -59,12 +47,12 @@ export default function SessionLobby() {
 
     ws.current.onmessage = (event) => {
       const data = JSON.parse(event.data)
-      
+
       if (data.type === 'participant_count') {
         setParticipantCount(data.count)
       } else if (data.type === 'quiz_started') {
-        // Students will auto-redirect, instructor stays or goes to monitoring view
-        alert('Quiz started! Students are now taking the quiz.')
+        // Redirect to live view
+        navigate(`/session/${sessionId}/live`)
       }
     }
   }
@@ -72,170 +60,141 @@ export default function SessionLobby() {
   const handleStart = async () => {
     if (!session || starting) return
     setStarting(true)
-    
+
     try {
       const res = await fetch(`/api/sessions/${sessionId}/start`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
       })
-      
+
       if (res.ok) {
-        // WebSocket will broadcast to students
+        // WebSocket will broadcast quiz_started
       }
     } catch (err) {
       console.error(err)
-    } finally {
       setStarting(false)
     }
   }
 
-  const handleEnd = async () => {
-    if (!session) return
-    
-    try {
-      await fetch(`/api/sessions/${sessionId}/end`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-      })
-      navigate('/dashboard')
-    } catch (err) {
-      console.error(err)
-    }
-  }
-
-  const copyPin = () => {
-    if (session?.pin) {
-      navigator.clipboard.writeText(session.pin)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    }
-  }
-
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen()
-      setIsFullscreen(true)
-    } else {
-      document.exitFullscreen()
-      setIsFullscreen(false)
-    }
-  }
-}
-
-
-
-
-  if (!session) return <div className='text-center py-20'>Loading...</div>
-
-  const joinUrl = ${window.location.origin}/join?pin=
+  if (!session) return <div className="flex items-center justify-center h-screen">Loading...</div>
 
   return (
-    <div className={min-h-screen flex flex-col }>
-      {/* Header Bar */}
-      <div className='bg-white border-b border-apple-gray-5 px-6 py-4 flex items-center justify-between'>
-        <div>
-          <h1 className='font-semibold text-lg'>{quiz?.title || 'Live Session'}</h1>
-          <p className='text-small'>Projector View</p>
-        </div>
-        <div className='flex items-center gap-3'>
-          <div className={lex items-center gap-2 px-3 py-1 rounded-full text-sm }>
-            <div className={w-2 h-2 rounded-full } />
-            {wsState === 'connected' ? 'Live' : 'Offline'}
-          </div>
-          <button onClick={toggleFullscreen} className='p-2 hover:bg-apple-gray-6 rounded-lg'>
-            {isFullscreen ? <Minimize2 className='w-5 h-5' /> : <Maximize2 className='w-5 h-5' />}
-          </button>
-        </div>
-      </div>
+    <div className="flex h-screen overflow-hidden bg-background-light dark:bg-background-dark font-display text-[#111418] dark:text-white transition-colors duration-200">
+      <DashboardSidebar />
 
-      {/* Main Content */}
-      <div className='flex-1 flex items-center justify-center p-8'>
-        <div className='w-full max-w-6xl grid grid-cols-2 gap-12 items-center'>
-          
-          {/* Left: QR Code */}
-          <div className='flex flex-col items-center'>
-            <div className='bg-white p-8 rounded-3xl shadow-apple mb-6'>
-              {session.qr_code ? (
-                <img 
-                  src={session.qr_code} 
-                  alt='Join QR Code' 
-                  className='w-64 h-64'
-                />
-              ) : (
-                <div className='w-64 h-64 bg-apple-gray-6 rounded-2xl flex items-center justify-center'>
-                  <div className='w-8 h-8 border-4 border-apple-blue border-t-transparent rounded-full animate-spin' />
-                </div>
-              )}
-            </div>
-            <p className='text-body text-center'>Scan to join instantly</p>
-          </div>
-
-          {/* Right: PIN & Info */}
-          <div className='space-y-8'>
-            <div className='text-center'>
-              <p className='text-body mb-2'>Enter PIN at {window.location.origin}/join</p>
-              <button 
-                onClick={copyPin}
-                className='group relative bg-white rounded-2xl shadow-apple p-8 w-full hover:shadow-apple transition-shadow'
-              >
-                <span className='text-7xl font-bold tracking-widest text-apple-black tabular-nums'>
-                  {session.pin}
+      <main className="flex-1 flex flex-col h-full overflow-hidden bg-background-light dark:bg-background-dark relative">
+        {/* Header */}
+        <header className="h-16 shrink-0 bg-white dark:bg-[#1a2632] border-b border-[#dbe0e6] dark:border-gray-700 px-6 lg:px-10 flex items-center justify-between z-20">
+          <div className="flex items-center gap-4">
+            <button onClick={() => navigate('/dashboard')} className="hover:bg-gray-100 dark:hover:bg-gray-700 p-2 rounded-full transition-colors">
+              <span className="material-symbols-outlined text-[#617589] dark:text-gray-400">arrow_back</span>
+            </button>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${wsState === 'connected' ? 'bg-green-400' : 'bg-red-400'}`}></span>
+                  <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${wsState === 'connected' ? 'bg-green-500' : 'bg-red-500'}`}></span>
                 </span>
-                <div className='absolute top-4 right-4 text-apple-gray group-hover:text-apple-blue transition-colors'>
-                  {copied ? <Check className='w-6 h-6 text-apple-green' /> : <Copy className='w-6 h-6' />}
-                </div>
-                {copied && (
-                  <span className='absolute -top-2 left-1/2 -translate-x-1/2 bg-apple-black text-white text-xs px-3 py-1 rounded-full'>
-                    Copied!
-                  </span>
+                <h2 className="text-lg font-bold text-[#111418] dark:text-white leading-none">{quiz?.title || 'Live Quiz'}</h2>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-gray-50 dark:bg-gray-700/50 rounded-lg text-xs font-medium text-[#617589] dark:text-gray-400">
+              <span className="material-symbols-outlined text-base">music_note</span>
+              <span>Lobby Music</span>
+            </div>
+            <button onClick={() => document.documentElement.requestFullscreen()} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-[#617589] dark:text-gray-400 transition-colors" title="Toggle Fullscreen">
+              <span className="material-symbols-outlined">fullscreen</span>
+            </button>
+          </div>
+        </header>
+
+        <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+          {/* Left Panel: QR & PIN */}
+          <div className="md:w-5/12 lg:w-4/12 bg-primary relative flex flex-col items-center justify-center p-8 text-center overflow-hidden shrink-0">
+            <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(#ffffff 2px, transparent 2px)', backgroundSize: '32px 32px' }}></div>
+            <div className="absolute -top-24 -left-24 w-64 h-64 bg-white opacity-5 rounded-full blur-3xl"></div>
+            <div className="absolute -bottom-24 -right-24 w-80 h-80 bg-blue-300 opacity-10 rounded-full blur-3xl"></div>
+
+            <div className="relative z-10 flex flex-col items-center w-full max-w-sm mx-auto">
+              <div className="bg-white p-4 rounded-3xl shadow-2xl mb-8 transform transition hover:scale-105 duration-300">
+                {session.qr_code ? (
+                  <img alt="QR Code to join quiz" className="w-48 h-48 lg:w-56 lg:h-56 object-contain" src={session.qr_code} />
+                ) : (
+                  <div className="w-48 h-48 lg:w-56 lg:h-56 bg-gray-200 flex items-center justify-center rounded-xl">Loading QR...</div>
                 )}
+              </div>
+              <div className="space-y-6 w-full">
+                <div className="flex flex-col gap-1">
+                  <p className="text-blue-100 text-sm font-bold uppercase tracking-[0.2em]">Join at</p>
+                  <p className="text-white text-2xl font-bold">qzmaker.com</p>
+                </div>
+                <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-6 shadow-lg relative group cursor-pointer" onClick={() => navigator.clipboard.writeText(session.pin)}>
+                  <p className="text-blue-200 text-xs font-bold uppercase tracking-widest mb-2">Game PIN</p>
+                  <p className="text-5xl lg:text-6xl font-black font-mono text-white tracking-widest drop-shadow-md">{session.pin}</p>
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl text-white font-bold">Click to Copy</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Panel: Lobby */}
+          <div className="md:w-7/12 lg:w-8/12 bg-[#f6f7f8] dark:bg-[#101922] flex flex-col relative w-full">
+            <div className="p-6 md:p-8 pb-4 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-2xl font-bold text-[#111418] dark:text-white">Lobby</h3>
+                <p className="text-sm text-[#617589] dark:text-gray-400 mt-1">Waiting for students to join...</p>
+              </div>
+              <div className="flex items-center gap-3 px-5 py-2.5 bg-white dark:bg-[#1a2632] rounded-xl shadow-sm border border-[#dbe0e6] dark:border-gray-700">
+                <span className="material-symbols-outlined text-primary">person</span>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-xl font-bold text-[#111418] dark:text-white">{participantCount}</span>
+                  <span className="text-xs font-bold text-[#617589] dark:text-gray-500 uppercase tracking-wide">Joined</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Participants Grid */}
+            <div className="flex-1 overflow-y-auto p-6 md:p-8 pt-0">
+              <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {/* Placeholder for participants since backend only sends count currently */}
+                {Array.from({ length: participantCount }).map((_, i) => (
+                  <div key={i} className="bg-white dark:bg-[#1a2632] p-3 rounded-xl border border-[#dbe0e6] dark:border-gray-700 shadow-sm flex items-center gap-3 animate-[fade-in_0.3s_ease-out_forwards]">
+                    <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 flex items-center justify-center font-bold text-sm shrink-0">
+                      S{i + 1}
+                    </div>
+                    <span className="font-medium text-[#111418] dark:text-white truncate">Student {i + 1}</span>
+                  </div>
+                ))}
+                {participantCount === 0 && (
+                  <div className="col-span-full flex flex-col items-center justify-center h-64 text-gray-400">
+                    <span className="material-symbols-outlined text-6xl mb-4 opacity-50">diversity_3</span>
+                    <p>Waiting for players...</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Bottom Bar */}
+            <div className="absolute bottom-24 left-0 right-0 h-12 bg-gradient-to-t from-[#f6f7f8] dark:from-[#101922] to-transparent pointer-events-none"></div>
+            <div className="h-24 bg-white dark:bg-[#1a2632] border-t border-[#dbe0e6] dark:border-gray-700 p-6 flex items-center justify-between shrink-0 z-20">
+              <button onClick={() => alert('Settings not implemented')} className="flex items-center justify-center gap-2 rounded-xl h-12 px-6 border border-[#dbe0e6] dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 text-[#111418] dark:text-white font-bold transition-colors">
+                <span className="material-symbols-outlined">settings</span>
+                <span>Quiz Settings</span>
               </button>
-            </div>
-
-            <div className='grid grid-cols-2 gap-4'>
-              <div className='bg-white rounded-2xl p-6 text-center shadow-apple-sm'>
-                <Users className='w-8 h-8 text-apple-blue mx-auto mb-2' />
-                <div className='text-4xl font-bold text-apple-black'>{participantCount}</div>
-                <div className='text-small'>Joined</div>
-              </div>
-              <div className='bg-white rounded-2xl p-6 text-center shadow-apple-sm'>
-                <div className='text-4xl font-bold text-apple-black'>{quiz?.questions?.length || 0}</div>
-                <div className='text-small'>Questions</div>
-              </div>
-            </div>
-
-            <div className='flex gap-4'>
               <button
                 onClick={handleStart}
-                disabled={starting || participantCount === 0}
-                className='flex-1 btn-primary py-4 text-lg flex items-center justify-center gap-2 disabled:opacity-50'
+                disabled={participantCount === 0 || starting}
+                className="flex items-center justify-center gap-2 rounded-xl h-12 px-8 bg-primary hover:bg-blue-600 text-white font-bold text-lg shadow-lg hover:shadow-xl hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {starting ? (
-                  <div className='w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin' />
-                ) : (
-                  <Play className='w-6 h-6 fill-current' />
-                )}
-                Start Quiz (S)
-              </button>
-              <button
-                onClick={handleEnd}
-                className='btn-secondary py-4 px-6 flex items-center gap-2 text-apple-red hover:bg-apple-red/10'
-              >
-                <Square className='w-5 h-5 fill-current' />
-                End (E)
+                {starting ? 'Starting...' : 'Start Quiz Now'}
+                <span className="material-symbols-outlined">arrow_forward</span>
               </button>
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Footer Instructions */}
-      <div className='bg-white border-t border-apple-gray-5 px-6 py-3 flex justify-center gap-8 text-sm text-apple-gray'>
-        <span>Press <kbd className='px-2 py-1 bg-apple-gray-6 rounded text-apple-black font-mono'>S</kbd> to Start</span>
-        <span>Press <kbd className='px-2 py-1 bg-apple-gray-6 rounded text-apple-black font-mono'>E</kbd> to End</span>
-      </div>
+      </main>
     </div>
   )
 }
-
-

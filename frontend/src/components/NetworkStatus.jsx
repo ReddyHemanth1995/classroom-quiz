@@ -22,7 +22,7 @@ export default function NetworkStatus({ wsState }) {
 
   return (
     <div className='fixed bottom-4 left-1/2 -translate-x-1/2 bg-white px-4 py-2 rounded-full shadow-apple flex items-center gap-2 z-50'>
-      <Icon className={w-4 h-4 } />
+      <Icon className={`w-4 h-4 ${color}`} />
       <span className='text-sm font-medium text-apple-black'>{text}</span>
     </div>
   )

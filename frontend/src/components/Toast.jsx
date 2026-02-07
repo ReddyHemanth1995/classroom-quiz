@@ -25,7 +25,7 @@ export const ToastProvider = ({ children }) => {
       {children}
       <div className='fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-3 pointer-events-none'>
         {toasts.map((t) => (
-          <div key={t.id} className={pointer-events-auto max-w-xl w-full px-4 py-3 rounded-xl shadow-apple flex items-center gap-3 transition-transform transform} role='status' aria-live='polite'>
+          <div key={t.id} className="pointer-events-auto max-w-xl w-full px-4 py-3 rounded-xl shadow-apple flex items-center gap-3 transition-transform transform" role='status' aria-live='polite'>
             <div className='flex items-center'>
               {t.type === 'success' && <CheckCircle2 className='w-6 h-6 text-apple-green' />}
               {t.type === 'error' && <XCircle className='w-6 h-6 text-apple-red' />}
@@ -39,12 +39,7 @@ export const ToastProvider = ({ children }) => {
           </div>
         ))}
       </div>
-      <style>{
-        @keyframes toast-in {
-          from { opacity: 0; transform: translateY(8px) scale(.98); }
-          to { opacity: 1; transform: translateY(0) scale(1); }
-        }
-      }</style>
+
     </ToastContext.Provider>
   )
 }

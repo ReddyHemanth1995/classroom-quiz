@@ -6,7 +6,7 @@ import { Keyboard, ArrowRight, User } from 'lucide-react'
 export default function JoinSession() {
   const [searchParams] = useSearchParams()
   const initialPin = searchParams.get('pin') || ''
-  
+
   const [pin, setPin] = useState(initialPin)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -23,9 +23,9 @@ export default function JoinSession() {
   const validatePin = async (pinToCheck) => {
     setLoading(true)
     setError('')
-    
+
     try {
-      const res = await fetch(/api/sessions/)
+      const res = await fetch(`/api/sessions/${pinToCheck}`)
       if (res.ok) {
         const data = await res.json()
         setSessionInfo(data)
@@ -45,7 +45,7 @@ export default function JoinSession() {
     setPin(value)
     setError('')
     setSessionInfo(null)
-    
+
     if (value.length === 6) {
       validatePin(value)
     }
@@ -53,16 +53,16 @@ export default function JoinSession() {
 
   const handleJoin = async () => {
     if (!sessionInfo) return
-    
+
     // Store participant name temporarily (optional feature)
     localStorage.setItem('participantName', name || 'Anonymous')
-    
+
     // Navigate to quiz waiting room
-    navigate(/quiz/, { 
-      state: { 
+    navigate(`/quiz/${sessionInfo.session_id}`, {
+      state: {
         session: sessionInfo,
         pin: pin
-      } 
+      }
     })
   }
 
@@ -84,7 +84,8 @@ export default function JoinSession() {
               {[0, 1, 2, 3, 4, 5].map((i) => (
                 <div
                   key={i}
-                  className={w-12 h-14 rounded-xl border-2 flex items-center justify-center text-2xl font-bold transition-all }
+                  className={`w-12 h-14 rounded-xl border-2 flex items-center justify-center text-2xl font-bold transition-all ${pin[i] ? 'border-apple-blue bg-apple-blue/5 text-apple-blue' : 'border-apple-gray-5 text-apple-gray'
+                    }`}
                 >
                   {pin[i] || '•'}
                 </div>
@@ -121,7 +122,7 @@ export default function JoinSession() {
             <div className='bg-apple-blue/5 border border-apple-blue/20 rounded-xl p-4'>
               <h3 className='font-semibold text-apple-black mb-1'>{sessionInfo.quiz_title}</h3>
               <p className='text-small'>{sessionInfo.question_count} questions • {sessionInfo.participant_count} joined</p>
-              
+
               <div className='mt-4 pt-4 border-t border-apple-blue/10'>
                 <label className='block text-sm font-medium text-apple-black mb-2'>
                   <User className='w-4 h-4 inline mr-1' />

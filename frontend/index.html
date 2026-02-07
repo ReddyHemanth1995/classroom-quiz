@@ -1,13 +1,37 @@
 ﻿<!DOCTYPE html>
-<html lang=""en"">
-  <head>
-    <meta charset=""UTF-8"" />
-    <link rel=""icon"" type=""image/svg+xml"" href=""/vite.svg"" />
-    <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"" />
-    <title>Classroom Quiz</title>
-  </head>
-  <body class=""bg-apple-gray-6 text-apple-black antialiased"">
-    <div id=""root""></div>
-    <script type=""module"" src=""/src/main.jsx""></script>
-  </body>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qz Maker</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+    rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;700&amp;family=Noto+Sans:wght@400;500;700&amp;display=swap"
+    rel="stylesheet" />
+</head>
+<script>
+  // Force Light Mode
+  document.documentElement.classList.remove('dark');
+  localStorage.theme = 'light';
+</script>
+<style>
+  html,
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    color-scheme: light !important;
+  }
+</style>
+
+<body class="bg-gray-50 text-apple-black antialiased">
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+
 </html>

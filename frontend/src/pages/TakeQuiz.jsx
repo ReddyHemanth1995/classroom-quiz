@@ -1,60 +1,42 @@
-﻿
-import React, { useEffect, useState, useRef } from 'react'
-import { useParams, useLocation, useNavigate } from 'react-router-dom'
-import { Clock, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react'
+﻿import React, { useEffect, useState, useRef } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { useToast } from '../components/Toast'
 
 export default function TakeQuiz() {
   const { sessionId } = useParams()
-  const location = useLocation()
   const navigate = useNavigate()
-  const ws = useRef(null)
-  
-  const [session, setSession] = useState(location.state?.session || null)
+  const { showToast } = useToast()
+
+  const [session, setSession] = useState(null)
   const [quiz, setQuiz] = useState(null)
-  const [currentQuestion, setCurrentQuestion] = useState(0)
+  const [currentQuestion, setCurrentQuestion] = useState(null)
   const [answers, setAnswers] = useState({})
-  const [timeLeft, setTimeLeft] = useState(0)
   const [quizStarted, setQuizStarted] = useState(false)
-  const [quizEnded, setQuizEnded] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
+  const [timeLeft, setTimeLeft] = useState(0)
   const [wsState, setWsState] = useState('connecting')
 
+  const ws = useRef(null)
+  const timerRef = useRef(null)
+
   useEffect(() => {
-    if (!session) {
-      fetchSession()
-    } else {
-      setQuiz(session.quiz || null)
-      setTimeLeft(session.time_limit_seconds || 900)
-    }
-    
+    fetchSession()
     connectWebSocket()
-    
+
     return () => {
       if (ws.current) ws.current.close()
+      if (timerRef.current) clearInterval(timerRef.current)
     }
   }, [sessionId])
 
-  useEffect(() => {
-    if (!quizStarted || timeLeft <= 0) return
-    
-    const timer = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          handleSubmit()
-          return 0
-        }
-        return prev - 1
-      })
-    }, 1000)
-    
-    return () => clearInterval(timer)
-  }, [quizStarted, timeLeft])
-
   const fetchSession = async () => {
     try {
-      // Would need endpoint to get session with quiz details
-      // For now, redirect to join if no state
-      navigate('/join')
+      // In a real app we might fetch session info to show "Waiting for..."
+      const res = await fetch(`/api/sessions/${sessionId}`, {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+      })
+      const data = await res.json()
+      setSession(data)
     } catch (err) {
       console.error(err)
     }
@@ -62,187 +44,156 @@ export default function TakeQuiz() {
 
   const connectWebSocket = () => {
     const token = localStorage.getItem('token')
-    ws.current = new WebSocket(ws://localhost:8000/ws/session/?token=)
+    ws.current = new WebSocket(`ws://localhost:8000/ws/session/${sessionId}?token=${token}`)
 
     ws.current.onopen = () => setWsState('connected')
     ws.current.onclose = () => setWsState('disconnected')
-    
+
     ws.current.onmessage = (event) => {
       const data = JSON.parse(event.data)
-      
-      if (data.type === 'quiz_started') {
+
+      if (data.type === 'quiz_started' || (data.type === 'question_change' && data.question)) {
         setQuizStarted(true)
+        setCurrentQuestion(data.question || data.current_question)
+        // Reset timer if provided
+        if (data.time_limit) startTimer(data.time_limit)
       } else if (data.type === 'quiz_ended') {
-        setQuizEnded(true)
-        if (!submitting) handleSubmit()
+        navigate(`/results/${sessionId}`)
       }
     }
   }
 
-  const handleAnswer = (questionId, optionIndex) => {
-    setAnswers(prev => ({
-      ...prev,
-      [questionId]: optionIndex
-    }))
+  const startTimer = (seconds) => {
+    if (timerRef.current) clearInterval(timerRef.current)
+    setTimeLeft(seconds)
+    timerRef.current = setInterval(() => {
+      setTimeLeft(prev => {
+        if (prev <= 1) {
+          clearInterval(timerRef.current)
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
   }
 
-  const handleSubmit = async () => {
-    if (submitting) return
-    setSubmitting(true)
-    
+  const handleAnswer = async (optionIndex) => {
+    if (!currentQuestion) return
+
+    // Optimistic update
+    setAnswers(prev => ({ ...prev, [currentQuestion.id]: optionIndex }))
+
     try {
-      const res = await fetch(/api/quizzes//attempt, {
+      await fetch(`/api/sessions/${sessionId}/answer`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': Bearer 
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
         },
-        body: JSON.stringify({ answers })
+        body: JSON.stringify({
+          question_id: currentQuestion.id,
+          option_index: optionIndex
+        })
       })
-      
-      if (res.ok) {
-        const data = await res.json()
-        navigate(/results/)
-      }
     } catch (err) {
       console.error(err)
-      alert('Failed to submit. Please try again.')
-    } finally {
-      setSubmitting(false)
+      showToast('Failed to submit answer', 'error')
     }
-  }
-
-  const formatTime = (seconds) => {
-    const mins = Math.floor(seconds / 60)
-    const secs = seconds % 60
-    return ${mins}:
   }
 
   if (!quizStarted) {
     return (
-      <div className='min-h-[80vh] flex items-center justify-center'>
-        <div className='card text-center max-w-md w-full'>
-          <div className='w-20 h-20 bg-apple-blue/10 rounded-full flex items-center justify-center mx-auto mb-6'>
-            <div className='w-3 h-3 bg-apple-blue rounded-full animate-pulse' />
+      <div className="flex flex-col items-center justify-center min-h-screen bg-background-light dark:bg-background-dark font-display text-[#111418] dark:text-white p-6">
+        <div className="w-full max-w-md text-center flex flex-col items-center gap-6">
+          <div className="relative">
+            <div className="absolute inset-0 bg-primary/20 rounded-full animate-ping"></div>
+            <div className="size-20 bg-primary/10 rounded-full flex items-center justify-center relative z-10">
+              <span className="material-symbols-outlined text-primary text-4xl">hourglass_empty</span>
+            </div>
           </div>
-          <h2 className='title-large mb-2'>Waiting for Teacher</h2>
-          <p className='text-body mb-6'>The quiz will start automatically when your teacher begins the session.</p>
-          <div className='flex items-center justify-center gap-2 text-small'>
-            <div className={w-2 h-2 rounded-full } />
-            {wsState === 'connected' ? 'Connected' : 'Reconnecting...'}
+          <div>
+            <h2 className="text-2xl font-bold mb-2">Waiting for Teacher</h2>
+            <p className="text-[#617589] dark:text-gray-400">The quiz will begin shortly. Get ready!</p>
+          </div>
+          <div className="flex items-center gap-2 text-sm font-medium bg-white dark:bg-[#1a2632] px-4 py-2 rounded-full shadow-sm border border-[#dbe0e6] dark:border-gray-700">
+            <div className={`size-2 rounded-full ${wsState === 'connected' ? 'bg-green-500' : 'bg-red-500 animate-pulse'}`}></div>
+            <span>{wsState === 'connected' ? 'Connected' : 'Connecting...'}</span>
           </div>
         </div>
       </div>
     )
   }
 
-  const questions = quiz?.questions || []
-  const currentQ = questions[currentQuestion]
-  const progress = ((currentQuestion + 1) / questions.length) * 100
+  if (!currentQuestion) return <div className="flex items-center justify-center h-screen dark:text-white">Loading question...</div>
+
+  const optionColors = [
+    { bg: 'hover:bg-red-50 dark:hover:bg-red-900/20', border: 'border-transparent hover:border-red-500', marker: 'bg-red-500' },
+    { bg: 'hover:bg-blue-50 dark:hover:bg-blue-900/20', border: 'border-transparent hover:border-blue-500', marker: 'bg-blue-500' },
+    { bg: 'hover:bg-amber-50 dark:hover:bg-amber-900/20', border: 'border-transparent hover:border-amber-500', marker: 'bg-amber-500' },
+    { bg: 'hover:bg-emerald-50 dark:hover:bg-emerald-900/20', border: 'border-transparent hover:border-emerald-500', marker: 'bg-emerald-500' },
+  ]
 
   return (
-    <div className='max-w-3xl mx-auto'>
-      {/* Header */}
-      <div className='card mb-6 flex items-center justify-between sticky top-20 z-10'>
-        <div className='flex items-center gap-4'>
-          <span className='text-sm font-medium text-apple-gray'>
-            Question {currentQuestion + 1} of {questions.length}
-          </span>
-          <div className='w-32 h-2 bg-apple-gray-6 rounded-full overflow-hidden'>
-            <div 
-              className='h-full bg-apple-blue transition-all duration-300' 
-              style={{ width: ${progress}% }}
-            />
+    <div className="flex flex-col min-h-screen bg-background-light dark:bg-background-dark font-display text-[#111418] dark:text-white overflow-hidden">
+
+      {/* Header / Timer */}
+      <header className="h-16 shrink-0 bg-white dark:bg-[#1a2632] border-b border-[#dbe0e6] dark:border-gray-700 px-6 flex items-center justify-between z-20">
+        <div className="flex items-center gap-3">
+          <span className="bg-primary/10 text-primary px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider">Live Quiz</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="material-symbols-outlined text-[#617589]">timer</span>
+          <span className={`font-mono font-bold text-xl ${timeLeft < 10 ? 'text-red-500 animate-pulse' : ''}`}>{timeLeft}s</span>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 flex flex-col items-center justify-center p-6 md:p-10 relative">
+        <div className="w-full flex flex-col gap-8 relative z-10 pb-20">
+
+          {/* Question Text */}
+          <div className="text-center">
+            <h1 className="text-2xl md:text-3xl font-bold leading-tight mb-8">
+              {currentQuestion.text}
+            </h1>
+          </div>
+
+          {/* Options */}
+          <div className="flex flex-col gap-3">
+            {currentQuestion.options && currentQuestion.options.map((opt, idx) => {
+              const color = optionColors[idx % optionColors.length]
+              const isSelected = answers[currentQuestion.id] === idx
+
+              return (
+                <button
+                  key={idx}
+                  onClick={() => handleAnswer(idx)}
+                  className={`group relative overflow-hidden rounded-xl bg-white dark:bg-[#1a2632] border-2 shadow-sm transition-all h-16 md:h-20 flex items-center px-6 text-left 
+                      ${isSelected
+                      ? 'border-primary ring-1 ring-primary transform scale-[1.02]'
+                      : `${color.border} ${color.bg}`
+                    }
+                    `}
+                >
+                  <div className={`flex items-center justify-center size-8 md:size-10 rounded-lg text-white font-black text-lg shrink-0 mr-4 shadow-sm transition-transform group-hover:scale-110 ${color.marker}`}>
+                    {String.fromCharCode(65 + idx)}
+                  </div>
+                  <span className="text-base md:text-lg font-bold text-[#111418] dark:text-white flex-1">{opt}</span>
+
+                  {isSelected && (
+                    <span className="material-symbols-outlined text-primary text-2xl animate-in fade-in zoom-in spin-in-12">check_circle</span>
+                  )}
+                </button>
+              )
+            })}
           </div>
         </div>
-        
-        <div className={lex items-center gap-2 px-4 py-2 rounded-lg }>
-          <Clock className='w-5 h-5' />
+      </main>
 
-
-          <span className='font-mono font-bold text-lg'>{formatTime(timeLeft)}</span>
-        </div>
+      {/* Footer Status */}
+      <div className="fixed bottom-0 left-0 w-full bg-white dark:bg-[#1a2632] border-t border-[#dbe0e6] dark:border-gray-700 p-4 text-center text-sm text-[#617589] dark:text-gray-400 z-20">
+        {Object.keys(answers).length > 0 ? "Answer submitted" : "Select an answer"}
       </div>
-
-      {/* Question */}
-      {currentQ && (
-        <div className='card mb-6'>
-          <h2 className='text-xl font-medium text-apple-black mb-6 leading-relaxed'>
-            {currentQ.text}
-          </h2>
-          
-          <div className='space-y-3'>
-            {currentQ.options.map((option, idx) => (
-              <button
-                key={idx}
-                onClick={() => handleAnswer(currentQ.id, idx)}
-                className={w-full p-4 rounded-xl border-2 text-left transition-all }
-              >
-                <span className='inline-flex items-center justify-center w-8 h-8 rounded-lg bg-apple-gray-6 text-sm font-medium mr-3'>
-                  {String.fromCharCode(65 + idx)}
-                </span>
-                <span className='text-apple-black'>{option}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Navigation */}
-      <div className='flex items-center justify-between'>
-        <button
-          onClick={() => setCurrentQuestion(prev => Math.max(0, prev - 1))}
-          disabled={currentQuestion === 0}
-          className='btn-secondary flex items-center gap-2 disabled:opacity-50'
-        >
-          <ChevronLeft className='w-5 h-5' />
-          Previous
-        </button>
-
-        <div className='flex gap-2'>
-          {questions.map((_, idx) => (
-            <button
-              key={idx}
-              onClick={() => setCurrentQuestion(idx)}
-              className={w-2 h-2 rounded-full transition-all }
-            />
-          ))}
-        </div>
-
-        {currentQuestion < questions.length - 1 ? (
-          <button
-            onClick={() => setCurrentQuestion(prev => Math.min(questions.length - 1, prev + 1))}
-            className='btn-secondary flex items-center gap-2'
-          >
-            Next
-            <ChevronRight className='w-5 h-5' />
-          </button>
-        ) : (
-          <button
-            onClick={() => {
-              const unanswered = questions.filter(q => answers[q.id] === undefined).length
-              if (unanswered > 0) {
-                if (!confirm(You have  unanswered questions. Submit anyway?)) return
-              }
-              handleSubmit()
-            }}
-            disabled={submitting}
-            className='btn-primary flex items-center gap-2'
-          >
-            {submitting ? 'Submitting...' : 'Submit Quiz'}
-          </button>
-        )}
-      </div>
-
-      {/* Unanswered Warning */}
-      {questions.filter(q => answers[q.id] === undefined).length > 0 && (
-        <div className='mt-6 flex items-center gap-2 text-apple-red text-sm'>
-          <AlertCircle className='w-4 h-4' />
-          {questions.filter(q => answers[q.id] === undefined).length} questions unanswered
-        </div>
-      )}
     </div>
   )
 }
-
-

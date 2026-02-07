@@ -1,7 +1,7 @@
 ﻿from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-SQLALCHEMY_DATABASE_URL = 'sqlite+aiosqlite:///./quiz.db'
+SQLALCHEMY_DATABASE_URL = 'sqlite+aiosqlite:///./quiz_v2.db'
 
 engine = create_async_engine(SQLALCHEMY_DATABASE_URL, echo=False)
 async_session_maker = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
